@@ -123,7 +123,17 @@ $conn->query("CREATE TABLE IF NOT EXISTS userdata(
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
-//Contact User
+//User (Tier) Table
+$conn->query("CREATE TABLE IF NOT EXISTS user_purchase_history(
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT,
+    order_id VARCHAR(100),
+    increase_number DECIMAL(10,2),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY (order_id)
+    )");
+
+//User (Contact) Table
 $conn->query("CREATE TABLE IF NOT EXISTS contact(
     id INT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(40) UNIQUE NOT NULL,
@@ -147,8 +157,9 @@ $conn->query("CREATE TABLE IF NOT EXISTS user_otp(
 
 //Policy Table
 $conn->query("CREATE TABLE IF NOT EXISTS user_policy_agreement(
-    user_id VARCHAR(255),
+    user_id INT,
     policy_id ENUM('terms','privacy','ai_usage','delivery'),
+    policy_version TEXT,
     agree_at TIMESTAMP
     )");
 
