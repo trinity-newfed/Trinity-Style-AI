@@ -14,6 +14,7 @@ if((!isset($_SESSION['role']) && $_SESSION['role'] != "adminTan") || (!isset($_S
 $id = $_GET['id'];
 $order = $conn->query("SELECT 
             orders.id,
+            orders.user_id,
             order_items.order_id,
             orders.order_state,
             orders.order_name,
@@ -156,7 +157,7 @@ button:hover {
 <div class="card">
     <h2 class="text-medium">Order Manage #<?= $row['id']?></h2>
 
-    <input type="hidden" name="id" value="<?= $row['id'] ?>">
+    <input id="id" type="hidden" name="id" value="<?= $row['id'] ?>" data-id="<?=$row['user_id']?>">
 
     <div class="avatar flex flex-col gap-x-1 relative items-start">
         <img class="h-[80px] w-[80px] object-cover bg-[#808080]" src="../<?= $row['img'] ?>">
@@ -203,7 +204,7 @@ button:hover {
 
         <div class="form-group">
             <label>Order Grand Total</label>
-            <input class="py-2 px-3" type="text" value="<?= $row['order_final_price']?>" readonly/>
+            <input id="grandTotal" class="py-2 px-3" type="text" value="<?= $row['order_final_price']?>" readonly/>
         </div>
 
     <button class="absolute bottom-3 p-2 py-3 border border-bg-black bg-black text-white w-[10rem]" type="submit">Update</button>
@@ -211,11 +212,11 @@ button:hover {
 </form>
 
 <div id="modal" class="modal fixed hidden top-0 left-0 w-[100%] h-[100%] flex justify-center items-center">
-    <div class="modalBox absolute bg-white w-[25rem] h-[28rem] opacity-1 z-[2] flex items-end justify-end rounded p-4">
-        <span class="absolute top-[1rem] w-[100%] text-center text-lg left-[50%] translate-x-[-50%]">PROOF OF DELIVERY UPLOAD</span>
+    <div class="modalBox absolute bg-white w-[20rem] h-[8rem] opacity-1 z-[2] flex items-end justify-end rounded p-4">
+        <span class="absolute top-[1rem] w-[100%] text-center text-lg left-[50%] translate-x-[-50%]">Confirm update on delivered status?</span>
         <div class="modalButtonsContainer flex gap-x-2">
             <div id="modalCancel" class="border border-gray-200 bg-gray-200 text-black rounded p-2 px-3 cursor-pointer hover:bg-gray-300">Cancel</div>
-            <div id="modalUpload" class="border bg-black text-white rounded p-2 px-3 cursor-pointer hover:bg-gray-900">Upload</div>
+            <div id="modalUpdate" class="border bg-black text-white rounded p-2 px-3 cursor-pointer hover:bg-gray-900">Confirm</div>
         </div>
     </div>
     <div id="modalBackground" class="modalBackground opacity-[0.5] bg-black min-w-[100%] h-[inherit] relative left-[50%] translate-x-[-50%] top-[50%] translate-y-[-50%] z-[1]"></div>
@@ -228,9 +229,14 @@ button:hover {
     const stateSelect = document.getElementById('stateSelect').querySelectorAll('option');
     const select = document.getElementById('stateSelect');
     const modalCancel = document.getElementById('modalCancel');
-    const modalUpload =document.getElementById('modalUpload');
+    const modalUpdate =document.getElementById('modalUpdate');
     const modal = document.getElementById('modal');
     const modalBackground = document.getElementById('modalBackground');
+
+    const id = document.getElementById('id').value;
+    const userID = document.getElementById('id').dataset.id;
+
+    const increase = document.getElementById('grandTotal').value;
 
     function modalClose() {
         modal.classList.add('hidden');
@@ -266,7 +272,32 @@ button:hover {
 
     select.addEventListener('change', function() {
         if(select.value.toLowerCase() === 'delivered') {
-            modal.classList.remove('hidden');
+            fetch(`order_queries.php?id=${encodeURIComponent(id)}`)
+            .then(response => {
+                if (!response.ok) {
+                    return response.json().then(errData => {
+                        throw new Error(errData.message || `HTTP error: ${response.status}`);
+                    });
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.status === "success") {
+                    alert("This order is already complete!");
+
+                    const status = data.order_state;
+                    stateSelect.forEach(state => {
+                        if (content === status.toLowerCase()) state.selected = this;
+                    });
+                } else if (data.status === "not_delivered") {
+                    modal.classList.remove('hidden');
+                } else {
+                    console.warn("Other responses:", data);
+                }
+            })
+            .catch(error => {
+                console.error("Error:", error.message);
+            });
         }
     });
     
@@ -276,6 +307,36 @@ button:hover {
 
     modalBackground.addEventListener('click', function() {
         modalClose();
+    });
+
+    modalUpdate.addEventListener('click', function(e) {
+        e.preventDefault();
+
+        fetch('tier_update.php',{
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: `id=${id}&userID=${userID}&increase=${increase}`
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Network response was not ok');
+            }
+            return response.json();
+        })
+        .then(message => {
+            if (message.status === "success") {
+                alert(message.message);
+                modalClose();
+                window.location.reload();
+            } else {
+                alert(message.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error submitting form:', error); 
+        });
     });
 </script>
 </html>

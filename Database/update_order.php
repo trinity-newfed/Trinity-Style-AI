@@ -80,6 +80,13 @@ try {
             "INSERT INTO order_tracking(order_id, user_id, order_state) VALUES(?, ?, ?)",
             [$id, $userID, $orderState]
         );
+
+        if ($orderState !== 'delivered') {
+            $conn->execute_query(
+                "DELETE FROM user_purchase_history WHERE order_id = ? AND user_id = ?",
+                [$id, $userID]
+            );
+        }
     }
 
     if (!empty($updateFields)) {
@@ -98,3 +105,4 @@ try {
     http_response_code(500);
     exit("Failed to update order.");
 }
+?>
