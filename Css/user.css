@@ -237,7 +237,7 @@ html::-webkit-scrollbar {
 .select-animate.active {
   transition: .3s all;
   opacity: 1;
-  height: 180px;
+  height: 11em;
 }
 
 .select-animate span.active {

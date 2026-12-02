@@ -127,7 +127,7 @@
 
     <div id="text-menu" class="userPHP">
 
-      <div id="logo" class="userPHP" onclick="window.location.href='../Pages/'">TRINITY</div>
+      <div id="logo" class="userPHP" onclick="window.location.href='../Pages/home.php'">TRINITY</div>
 
       <div id="text" class="userPHP">
         <span onclick="window.location.href='user.php'" class="orderBlock">Orders</span>

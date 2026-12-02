@@ -46,7 +46,7 @@
 
             <div id="text-menu" class="userPHP">
 
-                <div id="logo" class="userPHP" onclick="window.location.href='../Pages/'">TRINITY</div>
+                <div id="logo" class="userPHP" onclick="window.location.href='../Pages/home.php'">TRINITY</div>
 
                 <div id="text" class="userPHP">
                     <span onclick="window.location.href='#'" class="orderBlock">Orders</span>
@@ -107,7 +107,7 @@
                         </button>
 
                         <div id="order-state-option" class="flex justify-between items-center relative">
-                            <span>Success</span>
+                            <span>All</span>
                             <div class="w-fit h-fit flex justify-center items-center">
                                 <svg class="svg rotate-[180deg] select transition-all duration-300 w-[13px] h-[13px]"
                                     xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512">
@@ -117,7 +117,9 @@
                             </div>
 
                             <div
-                                class="absolute top-[50px] left-[0] w-[100%] flex flex-col justify-start items-start p-1 sm:p-2 opacity-0  transition-all duration-300 h-[0px] overflow-hidden select-animate select bg-white z-[100] border rounded-[10px]">
+                                class="absolute gap-y-0.5 top-[50px] left-[0] w-[100%] flex flex-col justify-center items-start p-1 sm:p-2 opacity-0  transition-all duration-300 h-[0px] overflow-hidden select-animate select bg-white z-[100] border rounded-[10px]">
+                                <span
+                                    class="z-[100] text-start w-[100%] rounded-[5px] p-1 hover:bg-[whitesmoke]">All</span>
                                 <span
                                     class="z-[100] text-start w-[100%] rounded-[5px] p-1 hover:bg-[whitesmoke]">Success</span>
                                 <span
@@ -126,8 +128,6 @@
                                     class="z-[100] text-start w-[100%] rounded-[5px] p-1 hover:bg-[whitesmoke]">Delivery</span>
                                 <span
                                     class="z-[100] text-start w-[100%] rounded-[5px] p-1 hover:bg-[whitesmoke]">Delivered</span>
-                                <span
-                                    class="z-[100] text-start w-[100%] rounded-[5px] p-1 hover:bg-[whitesmoke]">All</span>
                             </div>
                         </div>
 
@@ -143,7 +143,7 @@
                             </div>
 
                             <div
-                                class="absolute max-h-fit w-fit top-[50px] left-[0] w-[100%] flex flex-col justify-start items-start p-1 sm:p-2 opacity-0  transition-all duration-300 h-[0px] overflow-hidden select-animate layout bg-white z-[100] border rounded-[10px]">
+                                class="absolute gap-y-0.5 max-h-fit w-fit top-[50px] left-[0] w-[100%] flex flex-col justify-start items-start p-1 sm:p-2 opacity-0  transition-all duration-300 h-[0px] overflow-hidden select-animate layout bg-white z-[100] border rounded-[10px]">
                                 <span
                                     class="z-[100] text-start w-[100%] rounded-[5px] p-1 flex justify-between items-center text-end gap-1 hover:bg-[whitesmoke] active">
                                     View

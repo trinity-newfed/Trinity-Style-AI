@@ -44,10 +44,17 @@ select.addEventListener("click", function () {
     });
 
     const orderBlocks = document.querySelectorAll(".order-block");
+    const specialState = ['delivered', 'completed'];
+
     orderBlocks.forEach(block => {
-        const state = select.querySelector("span").textContent.toLowerCase();
-        const blockState = block.querySelector(".state").textContent.toLowerCase();
-        if (blockState.includes(state) || state == "all") {
+        const state = (select.querySelector("span")?.textContent ?? "").trim().toLowerCase();
+        const blockState = (block.querySelector(".state")?.textContent ?? "").trim().toLowerCase();
+
+        const isAll = state === "all";
+        const isExactMatch = blockState === state;
+        const isDeliveredAlias = state === "delivered" && specialState.includes(blockState);
+
+        if (isAll || isExactMatch || isDeliveredAlias) {
             block.style.display = "";
         } else {
             block.style.display = "none";
@@ -58,11 +65,8 @@ select.addEventListener("click", function () {
 const Blocks = document.querySelectorAll(".order-block");
 Blocks.forEach(blocks => {
     const blockStates = blocks.querySelector(".state").textContent.toLowerCase();
-    if (blockStates == "success") {
-        blocks.style.display = "";
-    } else {
-        blocks.style.display = "none";
-    }
+    blocks.style.display = "";
+
 });
 
 //Select order layout

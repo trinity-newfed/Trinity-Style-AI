@@ -104,7 +104,7 @@ if (isset($_SESSION['register_data'])) {
           <p class="text-[10px] tracking-[0.4em] uppercase opacity-70">Define your identity</p>
         </div>
         <div class="absolute bottom-8 left-8">
-          <h1 onclick="window.location.href='../Pages/'"
+          <h1 onclick="window.location.href='../Pages/home.php'"
             class="text-2xl font-serif tracking-widest cursor-pointer hover:opacity-50 transition">TRINITY.</h1>
         </div>
       </div>
