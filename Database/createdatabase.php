@@ -81,7 +81,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS orders(
     ship_discount INT,
     order_final_price DECIMAL(10,2),
     order_address VARCHAR(255),
-    order_state ENUM('success','cancel','delivery','delivered'),
+    order_state ENUM('success','cancel','delivery','delivered','completed','refund','warranty'),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
@@ -95,7 +95,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS order_tracking(
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
-//Order (items) Table
+//Order (Items) Table
 $conn->query("CREATE TABLE IF NOT EXISTS order_items(
     id INT(10) AUTO_INCREMENT PRIMARY KEY,
     order_id VARCHAR(100),
@@ -123,14 +123,12 @@ $conn->query("CREATE TABLE IF NOT EXISTS userdata(
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
-//User (Tier) Table
-$conn->query("CREATE TABLE IF NOT EXISTS user_purchase_history(
+//User (Spent) Table
+$conn->query("CREATE TABLE IF NOT EXISTS user_total_spent(
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT,
-    order_id VARCHAR(100),
-    increase_number DECIMAL(10,2),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY (order_id)
+    total_spent DECIMAL(10,2),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
 //User (Contact) Table
