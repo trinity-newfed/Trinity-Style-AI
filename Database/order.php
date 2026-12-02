@@ -159,7 +159,7 @@ try {
     $stmt->close();
 
     $baseStatus = "success";
-    $conn->execute_query("INSERT INTO order_tracking(user_id, order_name, status_detail) VALUES(?, ?, ?)", [$userID, $orderCode,$baseStatus]);
+    $conn->execute_query("INSERT INTO order_tracking(user_id, order_state) VALUES(?, ?)", [$userID, $baseStatus]);
 
     $itemStmt =$conn->prepare("
         INSERT INTO order_items (order_id, product_id, product_name, price, img, color, size, quantity)
@@ -216,16 +216,6 @@ try {
     $del =$conn->prepare("DELETE FROM cart WHERE id IN ($placeholders) AND user_id = ?");
     $delParams = array_merge($cart_ids, [$userID]);$delTypes = str_repeat('i', count($cart_ids)) . 'i';$del->bind_param($delTypes, ...$delParams);
     $del->execute();$del->close();
-
-    $tierStmt =$conn->prepare("
-        SELECT COUNT(*) AS total_orders, SUM(order_final_price) AS total_spent 
-        FROM orders WHERE user_id = ? AND order_state = 'success'
-    ");
-    $tierStmt->bind_param("i", $userID);$tierStmt->execute();
-    $orderData =$tierStmt->get_result()->fetch_assoc();
-    $totalOrdersCount =$orderData['total_orders'] ?? 0;
-    $totalSpent =$orderData['total_spent'] ?? 0;
-    $tierStmt->close();
 
     $conn->commit();
 
