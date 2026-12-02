@@ -59,7 +59,7 @@ if (empty($rows)) {
 
 $state = $rows[0]['order_state'] ?? '';
 
-if ($state === 'delivered') {
+if ($state === 'completed') {
     echo json_encode([
         'status' => 'success',
         'data' => $rows

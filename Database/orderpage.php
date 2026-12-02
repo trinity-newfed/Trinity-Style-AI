@@ -227,7 +227,7 @@ button:hover {
                 <input id="stateCurrent" type="hidden" value="<?=$row['order_state']?>">
                 <select id="stateSelect" name="order_state">
                     <?php
-                        $state = ['success', 'cancel', 'delivery', 'delivered'];
+                        $state = ['success', 'cancel', 'delivery', 'delivered', 'completed', 'refund', 'warranty'];
                         foreach ($state as $status): ?>
                         <option value="<?=$status?>" ><?=ucwords($status)?></option>
                     <?php endforeach; ?>
@@ -281,7 +281,7 @@ button:hover {
 
 <div id="modal" class="modal fixed hidden top-0 left-0 w-[100%] h-[100%] flex justify-center items-center">
     <div class="modalBox absolute bg-white w-[20rem] h-[8rem] opacity-1 z-[2] flex items-end justify-end rounded p-4">
-        <span class="absolute top-[1rem] w-[100%] text-center text-lg left-[50%] translate-x-[-50%]">Confirm update on delivered status?</span>
+        <span class="absolute top-[1rem] w-[100%] text-center text-lg left-[50%] translate-x-[-50%]">Confirm update on completed status?</span>
         <div class="modalButtonsContainer flex gap-x-2">
             <div id="modalCancel" class="border border-gray-200 bg-gray-200 text-black rounded p-2 px-3 cursor-pointer hover:bg-gray-300">Cancel</div>
             <div id="modalUpdate" class="border bg-black text-white rounded p-2 px-3 cursor-pointer hover:bg-gray-900">Confirm</div>
@@ -350,7 +350,7 @@ button:hover {
     });
 
     select.addEventListener('change', function() {
-        if(select.value.toLowerCase() === 'delivered') {
+        if(select.value.toLowerCase() === 'completed') {
             fetch(`order_queries.php?id=${encodeURIComponent(id)}`)
             .then(response => {
                 if (!response.ok) {
@@ -362,16 +362,17 @@ button:hover {
             })
             .then(data => {
                 if (data.status === "success") {
-                    alert("This order is already complete!");
+                    alert("This order is already completed!");
 
                     const status = data.order_state;
                     stateSelect.forEach(state => {
                         if (content === status.toLowerCase()) state.selected = this;
                     });
-                } else if (data.status === "not_delivered") {
+                } else if (data.status === "not_completed") {
                     modal.classList.remove('hidden');
                 } else {
                     console.warn("Other responses:", data);
+                    modal.classList.remove('hidden');
                 }
             })
             .catch(error => {
@@ -390,13 +391,15 @@ button:hover {
 
     modalUpdate.addEventListener('click', function(e) {
         e.preventDefault();
+        const selectedOption = select.options[select.selectedIndex];
+        const selectedState = selectedOption ? selectedOption.textContent.trim() : "";
 
         fetch('tier_update.php',{
             method: 'POST',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
-            body: `id=${id}&userID=${userID}&increase=${increase}`
+            body: `id=${id}&order_state=${selectedState.toLowerCase()}`
         })
         .then(response => {
             if (!response.ok) {
