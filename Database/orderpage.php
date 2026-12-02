@@ -12,29 +12,56 @@ if((!isset($_SESSION['role']) && $_SESSION['role'] != "adminTan") || (!isset($_S
 }
 
 $id = $_GET['id'];
-$order = $conn->query("SELECT 
-            orders.id,
-            orders.user_id,
-            order_items.order_id,
-            orders.order_state,
-            orders.order_name,
-            orders.order_original_price,
-            orders.order_final_price,
-            orders.order_delivery_fee,
-            orders.created_at,
-            orders.discount,
-            orders.ship_discount AS sdiscount,
-            orders.order_address,
+$order = $conn->query("SELECT
+    o.id,
+    o.user_id,
+    o.order_state,
+    o.order_name,
+    o.discount,
+    o.ship_discount AS sdiscount,
+    o.order_original_price,
+    o.order_final_price,
+    o.order_delivery_fee,
+    o.order_address,
+    o.created_at,
+    COALESCE(oi_agg.total_quantity, 0) AS order_quantity,
+    oi_agg.items_summary,
+    oi_agg.img
+FROM orders o
+LEFT JOIN (
+    SELECT
+        oi.order_id,
+        SUM(oi.quantity) AS total_quantity,
+        GROUP_CONCAT(
+            CONCAT(oi.product_name, ' (x', oi.quantity, ')')
+            ORDER BY oi.id
+            SEPARATOR ', '
+        ) AS items_summary,
+        SUBSTRING_INDEX(
+            GROUP_CONCAT(
+                COALESCE(pv.product_img, oi.img)
+                ORDER BY oi.id
+                SEPARATOR '||'
+            ),
+            '||',
+            1
+        ) AS img
+    FROM order_items oi
+    LEFT JOIN (
+        SELECT
+            product_id,
+            LOWER(TRIM(product_color)) AS norm_color,
+            MIN(product_img) AS product_img
+        FROM product_variant
+        GROUP BY product_id, LOWER(TRIM(product_color))
+    ) pv
+        ON oi.product_id = pv.product_id
+        AND LOWER(TRIM(oi.color)) = pv.norm_color
+    GROUP BY oi.order_id
+) oi_agg ON o.id = oi_agg.order_id
+ORDER BY o.created_at DESC, o.id DESC;")->fetch_all(MYSQLI_ASSOC);
 
-            order_items.product_name,    
-            order_items.quantity AS order_quantity,
-            product_variant.product_img AS img
-        FROM orders
-        JOIN order_items ON orders.id = order_items.order_id
-        LEFT JOIN product_variant ON (
-            order_items.product_id = product_variant.product_id 
-            AND LOWER(TRIM(order_items.color)) = LOWER(TRIM(product_variant.product_color)))
-        WHERE orders.id = $id")->fetch_all(MYSQLI_ASSOC);
+$orderItems = $conn->execute_query("SELECT * FROM order_items WHERE order_id = ?",[$id])->fetch_all(MYSQLI_ASSOC);
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -65,6 +92,15 @@ $order = $conn->query("SELECT
         }
     }
 
+.no-scrollbar::-webkit-scrollbar{
+    width: 0;
+    height: 0;
+}
+
+html {
+    overflow-y: hidden;
+}
+
 body {
     font-family: Arial, sans-serif;
     background: #f4f6f8;
@@ -80,7 +116,7 @@ body {
 .card {
     background: #fff;
     padding: 24px;
-    margin-bottom: 30px;
+    margin-bottom: 25px;
     box-shadow: 0 10px 25px rgba(0,0,0,.08);
 }
 
@@ -106,6 +142,7 @@ body {
     border: 1px solid #ccc;
     font-size: 14px;
 }
+
 label {
     font-size: 14px;
     margin-bottom: 6px;
@@ -202,14 +239,45 @@ button:hover {
             <textarea class="w-full custom-scrollbar auto-expand overflow-hidden transition-all duration-150 resize-none py-2 px-3 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600" name="order_address"><?= $row['order_address'] ?></textarea>
         </div>
 
-        <div class="form-group">
-            <label>Order Grand Total</label>
-            <input id="grandTotal" class="py-2 px-3" type="text" value="<?= $row['order_final_price']?>" readonly/>
+        <div class="form-group select-none">
+            <div class="flex justify-between">
+                <label class="itemsLabel">Items</label>
+                <svg class="svg rotate-[180deg] transition-all duration-300 w-[13px] h-[13px] cursor-pointer"
+                    xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512">
+                    <path
+                    d="M169.4 137.4c12.5-12.5 32.8-12.5 45.3 0l160 160c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L192 205.3 54.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l160-160z" />
+                </svg>
+            </div>
+                <div class="itemsContainer transition-all duration-300 overflow-y-auto max-h-[60px] h-[1px] invisible opacity-0 no-scrollbar">
+                    <?php foreach($orderItems as $order): ?>
+                        <div class="orderItems flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-b-0">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="font-medium text-gray-900 truncate">
+                                    <?= htmlspecialchars($order['product_name'] ?? '') ?>
+                                </span>
+                                <?php if (!empty($order['color'])): ?>
+                                    <span class="shrink-0 rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
+                                        <?= htmlspecialchars($order['color']) ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                            <span class="shrink-0 text-sm font-medium text-gray-500">
+                                x<?= (int) ($order['order_quantity'] ?? $order['quantity'] ?? 1) ?>
+                            </span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
         </div>
 
+        
+
     <button class="absolute bottom-3 p-2 py-3 border border-bg-black bg-black text-white w-[10rem]" type="submit">Update</button>
-</div>
+</div> 
 </form>
+        <div class="flex flex-col items-end">
+            <label>Order Grand Total</label>
+            <div id="grandTotal" class="py-2 px-3 border border-zinc rounded-[8px]">$ <?= $row['order_final_price']?></div>
+        </div>
 
 <div id="modal" class="modal fixed hidden top-0 left-0 w-[100%] h-[100%] flex justify-center items-center">
     <div class="modalBox absolute bg-white w-[20rem] h-[8rem] opacity-1 z-[2] flex items-end justify-end rounded p-4">
@@ -238,6 +306,10 @@ button:hover {
 
     const increase = document.getElementById('grandTotal').value;
 
+    const svg = document.querySelector(".svg");
+
+    const itemsContainer = document.querySelector('.itemsContainer');
+
     function modalClose() {
         modal.classList.add('hidden');
         stateSelect.forEach(state => {
@@ -245,6 +317,13 @@ button:hover {
             
             if (content === stateCurrent) state.selected = this;
         });
+    }
+
+    function itemDisplay() {
+        itemsContainer.classList.toggle('h-[1px]');
+        itemsContainer.classList.toggle('h-[60px]');
+        itemsContainer.classList.toggle('invisible');
+        itemsContainer.classList.toggle('opacity-0');
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -337,6 +416,11 @@ button:hover {
         .catch(error => {
             console.error('Error submitting form:', error); 
         });
+    });
+
+    svg.addEventListener('click', function() {
+        svg.classList.toggle('rotate-[180deg]');
+        itemDisplay();
     });
 </script>
 </html>
