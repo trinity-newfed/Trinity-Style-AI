@@ -218,4 +218,15 @@ try {
     echo $e;
     exit;
 }
+
+try {
+    $conn->query("CREATE USER IF NOT EXISTS 'trinity_user'@'%' IDENTIFIED BY 'trinity_pass'");
+
+    $conn->query("ALTER USER 'trinity_user'@'%' IDENTIFIED BY 'trinity_pass'");
+    $conn->query("GRANT ALL PRIVILEGES ON `TF_Database`.* TO 'trinity_user'@'%'");
+    $conn->query("FLUSH PRIVILEGES");
+} catch (Exception $e) {
+    echo $e;
+    exit;
+}
 ?>
