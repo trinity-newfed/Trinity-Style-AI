@@ -142,92 +142,112 @@
 </div>
 
 <script>
-    function toggleChat() {
-        const window = document.getElementById('chatWindow');
-        window.classList.toggle('hidden');
-    }
+function toggleChat() {
+    const win = document.getElementById('chatWindow');
+    if (win) win.classList.toggle('hidden');
+}
 
-    function closeChat(){
-        const window = document.getElementById('chatWindow');
-        window.classList.add('hidden');
-    }
+function closeChat() {
+    const win = document.getElementById('chatWindow');
+    if (win) win.classList.add('hidden');
+}
 
-    window.addEventListener('click', function (e) {
-        const chatWindow = document.getElementById('chatWindow');
-        const liveChat = document.getElementById('chat');
-        if (!chatWindow.contains(e.target) && e.target !== liveChat) chatWindow.classList.add('hidden');
-    });
+window.addEventListener('click', function (e) {
+    const chatWin = document.getElementById('chatWindow');
+    const liveChat = document.getElementById('chat');
+    if (chatWin && !chatWin.classList.contains('hidden') && !chatWin.contains(e.target) && e.target !== liveChat) {
+        chatWin.classList.add('hidden');
+    }
+});
 
 const chatWindow = document.getElementById('chatWindow');
 const chatDisplay = chatWindow.querySelector('.overflow-y-auto');
 const chatInput = chatWindow.querySelector('textarea');
+
+function getCsrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content) return meta.content.trim();
+    const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+function startStatusAnimation(element) {
+    const statuses = [
+        'Parsing user request...',
+        'Identifying target tables...',
+        'Understanding query intent...',
+        'Extracting search parameters...',
+        'Validating input parameters...',
+        'Building SQL query...',
+        'Optimizing SQL query...',
+        'Checking database schema...',
+        'Preparing database connection...',
+        'Validating table permissions...',
+        'Executing query...',
+        'Fetching inventory data...',
+        'Querying product catalog...',
+        'Checking warehouse stock...',
+        'Scanning product variants...',
+        'Processing search results...',
+        'Calculating stock totals...',
+        'Formatting product details...',
+        'Checking item availability...',
+        'Structuring response data...'
+    ];
+
+    const shuffledStatuses = [...statuses].sort(() => Math.random() - 0.5);
+    const statusQueue = ['Thinking...', ...shuffledStatuses];
+    let index = 0;
+    let stopped = false;
+
+    function next() {
+        if (stopped || index >= statusQueue.length) return;
+        element.setAttribute('data-status', statusQueue[index]);
+        index++;
+        const randomDelay = Math.floor(Math.random() * (4500 - 1500 + 1)) + 3500;
+        element._statusTimer = setTimeout(next, randomDelay);
+    }
+
+    next();
+
+    return function stop() {
+        stopped = true;
+        if (element._statusTimer) {
+            clearTimeout(element._statusTimer);
+            element._statusTimer = null;
+        }
+        element.removeAttribute('data-status');
+    };
+}
+
+function clearBotLoadingState(botBubble, stopStatus) {
+    if (typeof stopStatus === 'function') {
+        stopStatus();
+    }
+    if (botBubble) {
+        botBubble.classList.remove('animate', 'thinking', 'loading');
+        botBubble.removeAttribute('data-status');
+    }
+}
 
 function addMessage(text, sender) {
     const div = document.createElement('div');
     div.className = sender === 'user' ? 'chat-bubble-user ml-auto' : 'chat-bubble-bot animate';
     div.textContent = text;
 
-    function startStatusAnimation(element) {
-
-        const statuses = [
-            'Parsing user request...',
-            'Identifying target tables...',
-            'Understanding query intent...',
-            'Extracting search parameters...',
-            'Validating input parameters...',
-
-            'Building SQL query...',
-            'Optimizing SQL query...',
-            'Checking database schema...',
-            'Preparing database connection...',
-            'Validating table permissions...',
-
-            'Executing query...',
-            'Fetching inventory data...',
-            'Querying product catalog...',
-            'Checking warehouse stock...',
-            'Scanning product variants...',
-
-            'Processing search results...',
-            'Calculating stock totals...',
-            'Formatting product details...',
-            'Checking item availability...',
-            'Structuring response data...'
-        ];
-
-        const shuffledStatuses = [...statuses].sort(() => Math.random() - 0.5);
-        
-        let statusQueue = ['Thinking...', ...shuffledStatuses];
-        let index = 0;
-
-        function next() {
-            if (index < statusQueue.length) {
-                element.setAttribute('data-status', statusQueue[index]);
-                index++;
-
-                const randomDelay = Math.floor(Math.random() * (4500 - 1500 + 1)) + 3500;
-                
-                element._statusTimer = setTimeout(next, randomDelay);
-            }
-        }
-
-        next();
-
-        return function stop() {
-            clearTimeout(element._statusTimer);
-            element.removeAttribute('data-status');
-        };
+    let stopStatus = null;
+    if (sender === 'bot') {
+        stopStatus = startStatusAnimation(div);
     }
-
-    startStatusAnimation(div);
 
     chatDisplay.appendChild(div);
     chatDisplay.scrollTop = chatDisplay.scrollHeight;
-    return div;
+    return { element: div, stopStatus };
 }
 
-chatInput.addEventListener('keypress', async (e) => {
-    if (e.key === 'Enter') {
+chatInput.addEventListener('keydown', async (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
         const message = chatInput.value.trim();
         if (!message) return;
 
@@ -235,40 +255,51 @@ chatInput.addEventListener('keypress', async (e) => {
         chatInput.value = '';
         chatInput.disabled = true;
 
-        const botBubble = addMessage('', 'bot');
+        const { element: botBubble, stopStatus } = addMessage('', 'bot');
+        const headers = { 'Content-Type': 'application/json' };
+        const csrfToken = getCsrfToken();
+        if (csrfToken) {
+            headers['X-CSRF-Token'] = csrfToken;
+        }
 
         try {
-            const proxyResponse = await fetch('../network/llm-proxy.php', {
+            const proxyResponse = await fetch('/api/ai/chat', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: message })
+                headers,
+                credentials: 'same-origin',
+                body: JSON.stringify({ message })
             });
 
             if (!proxyResponse.ok) {
-                const errData = await proxyResponse.json();
-                throw new Error(errData.error || "Proxy rejected request");
+                const errData = await proxyResponse.json().catch(() => ({}));
+                throw new Error(errData.error || 'Proxy rejected request');
             }
 
             const proxyData = await proxyResponse.json();
-            const { task_id, fastapi_url } = proxyData;
-
-            if (!task_id || !fastapi_url) {
-                throw new Error("Invalid response from proxy");
+            const taskId = proxyData.task_id;
+            if (!taskId) {
+                throw new Error('Missing task_id from proxy');
             }
 
-            const sseUrl = `${fastapi_url}/stream?task_id=${encodeURIComponent(task_id)}&message=${encodeURIComponent(message)}`;
-            const eventSource = new EventSource(sseUrl);
+            const sseUrl = `/api/ai/chat/stream?task_id=${encodeURIComponent(taskId)}&message=${encodeURIComponent(message)}`;
+            const eventSource = new EventSource(sseUrl, { withCredentials: true });
 
             eventSource.onmessage = (event) => {
-                const data = JSON.parse(event.data);
+                let data = null;
+                try {
+                    data = JSON.parse(event.data);
+                } catch {
+                    return;
+                }
 
                 if (data.token) {
-                    botBubble.classList.remove("animate");
+                    clearBotLoadingState(botBubble, stopStatus);
                     botBubble.textContent += data.token;
                     chatDisplay.scrollTop = chatDisplay.scrollHeight;
                 }
 
                 if (data.status === 'completed' || data.status === 'error') {
+                    clearBotLoadingState(botBubble, stopStatus);
                     eventSource.close();
                     chatInput.disabled = false;
                     chatInput.focus();
@@ -276,25 +307,22 @@ chatInput.addEventListener('keypress', async (e) => {
             };
 
             eventSource.onerror = (error) => {
-                console.error("SSE Error:", error);
+                console.error('SSE Error:', error);
                 eventSource.close();
+                clearBotLoadingState(botBubble, stopStatus);
                 if (!botBubble.textContent) {
-                    botBubble.textContent = "Connect error (SSE).";
+                    botBubble.textContent = 'Connect error (SSE).';
                 }
                 chatInput.disabled = false;
                 chatInput.focus();
             };
-
         } catch (error) {
             console.error(error);
-            botBubble.textContent = "System in busy, please try again later.";
+            clearBotLoadingState(botBubble, stopStatus);
+            botBubble.textContent = 'System in busy, please try again later.';
             chatInput.disabled = false;
             chatInput.focus();
         }
     }
 });
-
-function closeChat() {
-    document.getElementById('chatWindow').classList.add('hidden');
-}
 </script>

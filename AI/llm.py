@@ -29,6 +29,10 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "chatagent123")
 DB_NAME = os.getenv("DB_NAME", "TF_Database")
 DB_PORT = int(os.getenv("DB_PORT", 3306))
 
+CHAT_PENDING_ZSET_KEY = os.getenv("CHAT_PENDING_ZSET_KEY", "chat_ai_pending_zset")
+CHAT_PENDING_HASH_KEY = os.getenv("CHAT_PENDING_HASH_KEY", "chat_ai_pending_tasks")
+CHAT_PENDING_KEY_PREFIX = "chat-ai-pending:"
+
 redis_client = redis.Redis(
     host=REDIS_HOST, port=REDIS_PORT, password=REDIS_PASSWORD, db=0, decode_responses=True
 )
@@ -105,7 +109,7 @@ def execute_sql(query: str):
     except Exception as e:
         raise e
 
-def call_ollama(model: str, prompt: str, format_json: bool = False, temperature: float = 0, num_ctx: int = 4096):
+def call_ollama(model: str, prompt: str, format_json: bool = False, temperature: float = 0, num_ctx: int = 2048):
     url = f"{OLLAMA_BASE_URL.rstrip('/')}/api/chat"
     payload = {
         "model": model,
@@ -125,7 +129,7 @@ def call_ollama(model: str, prompt: str, format_json: bool = False, temperature:
         data = response.json()
         return data.get("message", {}).get("content", "")
 
-async def stream_ollama(model: str, prompt: str, temperature: float = 0, num_ctx: int = 4096):
+async def stream_ollama(model: str, prompt: str, temperature: float = 0, num_ctx: int = 2048):
     url = f"{OLLAMA_BASE_URL.rstrip('/')}/api/chat"
     payload = {
         "model": model,
@@ -223,21 +227,66 @@ def verify_and_consume_task(task_id: str) -> dict:
     except json.JSONDecodeError:
         return {"status": "valid"}
 
+def pop_highest_priority_task(requested_task_id: str | None = None) -> tuple[str | None, dict | None]:
+    """
+    Lấy task có score cao nhất từ Redis ZSET (ZPOPMAX).
+    Nếu có requested_task_id và task đó có trong ZSET, ưu tiên đúng task đó;
+    nếu không thì pop phần tử có score cao nhất hiện tại trong ZSET.
+    """
+    try:
+        if requested_task_id:
+            score = redis_client.zscore(CHAT_PENDING_ZSET_KEY, requested_task_id)
+            if score is not None:
+                removed = redis_client.zrem(CHAT_PENDING_ZSET_KEY, requested_task_id)
+                if removed:
+                    raw_payload = redis_client.hget(CHAT_PENDING_HASH_KEY, requested_task_id)
+                    redis_client.hdel(CHAT_PENDING_HASH_KEY, requested_task_id)
+                    if not raw_payload:
+                        raw_payload = redis_client.get(f"{CHAT_PENDING_KEY_PREFIX}{requested_task_id}")
+                    redis_client.delete(f"{CHAT_PENDING_KEY_PREFIX}{requested_task_id}")
+                    if raw_payload:
+                        try:
+                            return requested_task_id, json.loads(raw_payload)
+                        except json.JSONDecodeError:
+                            return requested_task_id, {"status": "valid"}
+
+        popped = redis_client.zpopmax(CHAT_PENDING_ZSET_KEY, count=1)
+        if not popped:
+            return None, None
+
+        top_task_id, _ = popped[0]
+        raw_payload = redis_client.hget(CHAT_PENDING_HASH_KEY, top_task_id)
+        redis_client.hdel(CHAT_PENDING_HASH_KEY, top_task_id)
+
+        if not raw_payload:
+            raw_payload = redis_client.get(f"{CHAT_PENDING_KEY_PREFIX}{top_task_id}")
+        redis_client.delete(f"{CHAT_PENDING_KEY_PREFIX}{top_task_id}")
+
+        if not raw_payload:
+            return top_task_id, None
+
+        try:
+            return top_task_id, json.loads(raw_payload)
+        except json.JSONDecodeError:
+            return top_task_id, {"status": "valid"}
+    except Exception:
+        raise
+
 @app.get("/stream")
 async def stream_ai(
-    request: Request, 
-    task_id: str = Query(..., description="Task ID from Redis"), 
+    request: Request,
+    task_id: str = Query(..., description="Task ID from Redis"),
     message: str = Query(..., description="User message")
 ):
     if not message.strip() or not task_id.strip():
         raise HTTPException(status_code=400, detail="Missing message or task_id.")
 
     try:
-        task_info = await run_in_threadpool(verify_and_consume_task, task_id)
+        active_task_id, task_info = await run_in_threadpool(pop_highest_priority_task, task_id.strip())
     except redis.RedisError:
         raise HTTPException(status_code=500, detail="Authentication service error.")
 
-    if not task_info:
+    if not active_task_id or not task_info:
         raise HTTPException(status_code=403, detail="Invalid task ID.")
 
     async def event_generator():
