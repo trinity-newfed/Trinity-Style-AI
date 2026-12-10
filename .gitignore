@@ -13,7 +13,5 @@ __pycache__/
 trinity-style-ai
 sd_service.log
 /Database/test.php
-generative-proxy.go
 test.js
 test.py
-session_verify.php
