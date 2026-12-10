@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   trinity_db:
     image: mysql:8.0
@@ -13,9 +11,9 @@ services:
     volumes:
       - trinity_db_data:/var/lib/mysql
       - ./database_init:/docker-entrypoint-initdb.d
-    networks:                     
+    networks:
       - trinity_net
-    healthcheck:                    
+    healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_password"]
       interval: 5s
       timeout: 5s
@@ -26,11 +24,16 @@ services:
     container_name: trinity_redis_mail_container
     restart: always
     ports:
-      - "6379:6379"  
+      - "6379:6379"
     volumes:
       - trinity_redis_mail_data:/data
-    networks:                     
+    networks:
       - trinity_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   trinity_redis_ai:
     image: redis:alpine
@@ -38,34 +41,42 @@ services:
     restart: always
     command: ["redis-server", "--protected-mode", "no", "--bind", "0.0.0.0"]
     ports:
-      - "6380:6379" 
+      - "6380:6379"
     volumes:
       - trinity_redis_ai_data:/data
-    networks:                     
+    networks:
       - trinity_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   web_xampp:
     build:
-      context: .        
-      dockerfile: Dockerfile.web 
+      context: .
+      dockerfile: Dockerfile.web
     container_name: trinity_style_web
     ports:
       - "80:80"
     volumes:
-      - .:/var/www/html 
+      - .:/var/www/html
     environment:
-      - REDIS_AI_HOST=trinity_redis_ai       
-      - REDIS_MAIL_HOST=trinity_redis_mail 
-      - REDIS_PORT=6379                    
+      - REDIS_AI_HOST=trinity_redis_ai
+      - REDIS_MAIL_HOST=trinity_redis_mail
+      - REDIS_AI_PORT=6379
       - DB_HOST=trinity_db
+      - GO_PROXY_URL=http://go_proxy:8080
     networks:
       - trinity_net
     depends_on:
       trinity_db:
-        condition: service_healthy    
+        condition: service_healthy
       trinity_redis_mail:
         condition: service_started
       trinity_redis_ai:
+        condition: service_started
+      go_proxy:
         condition: service_started
 
   worker_mail:
@@ -77,12 +88,12 @@ services:
     command: php /var/www/html/Database/worker.php
     volumes:
       - .:/var/www/html
-    environment:                       
-      - REDIS_HOST=trinity_redis_mail   
+    environment:
+      - REDIS_HOST=trinity_redis_mail
       - REDIS_MAIL_HOST=trinity_redis_mail
       - REDIS_PORT=6379
       - DB_HOST=trinity_db
-    networks:                         
+    networks:
       - trinity_net
     depends_on:
       trinity_db:
@@ -100,20 +111,46 @@ services:
     volumes:
       - .:/app
     depends_on:
-      - trinity_redis_ai                  
+      trinity_redis_ai:
+        condition: service_started
     environment:
-      - REDIS_AI_HOST=trinity_redis_ai 
-      - REDIS_PORT=6379                   
+      - REDIS_AI_HOST=trinity_redis_ai
+      - REDIS_PORT=6379
       - PYTHONUNBUFFERED=1
-    networks:                            
+    networks:
       - trinity_net
+
+  go_proxy:
+    build:
+      context: ./network
+      dockerfile: ../Dockerfile.go
+    container_name: trinity_go_proxy
+    restart: always
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      - PORT=8080
+      - REDIS_AI_HOST=trinity_redis_ai
+      - REDIS_PORT=6379
+      - AI_WORKER_HOST=worker_ai
+      - TZ=Asia/Ho_Chi_Minh
+      - DB_DSN=${DB_DSN}
+    networks:
+      - trinity_net
+    depends_on:
+      trinity_redis_ai:
+        condition: service_healthy
+      worker_ai:
+        condition: service_started
 
 volumes:
   trinity_db_data:
-  trinity_redis_mail_data:                
-  trinity_redis_ai_data:                  
+  trinity_redis_mail_data:
+  trinity_redis_ai_data:
   ollama_storage:
-  
+
 networks:
   trinity_net:
     driver: bridge
