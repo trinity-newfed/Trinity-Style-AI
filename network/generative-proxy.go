@@ -57,6 +57,7 @@ type App struct {
 	SessionHTTPClient   *http.Client
 	UpstreamSSEURL      string
 	UpstreamHTTPClient  *http.Client
+	FastAPIURL          string
 }
 
 type SessionVerifyResponse struct {
@@ -778,7 +779,7 @@ func buildDSN() string {
 	dbName := strings.TrimSpace(os.Getenv("DB_NAME"))
 
 	if dbHost != "" && dbUser != "" && dbName != "" {
-		return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true", dbUser, dbPass, dbHost, dbPort, dbName)
+		return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&charset=utf8mb4", dbUser, dbPass, dbHost, dbPort, dbName)
 	}
 	return ""
 }
@@ -801,6 +802,12 @@ func main() {
 	db.SetMaxIdleConns(10)
 	db.SetConnMaxLifetime(5 * time.Minute)
 
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if pingErr := db.PingContext(pingCtx); pingErr != nil {
+		log.Printf("[db] warning: initial ping failed: %v", pingErr)
+	}
+	pingCancel()
+
 	redisHost := os.Getenv("REDIS_AI_HOST")
 	if redisHost == "" {
 		redisHost = "trinity_redis_ai"
@@ -820,26 +827,34 @@ func main() {
 		phpVerifyURL = "http://trinity_style_web/session_verify.php"
 	}
 
+	fastAPIURL := strings.TrimSpace(os.Getenv("FASTAPI_URL"))
+	if fastAPIURL == "" {
+		fastAPIURL = "http://trinity_fastapi:5000"
+	}
+
 	app := &App{
 		DB:                  db,
 		Redis:               rdb,
 		PHPSessionVerifyURL: phpVerifyURL,
 		SessionHTTPClient: &http.Client{
-			Timeout: 3 * time.Second,
+			Timeout: 5 * time.Second,
 		},
 		UpstreamSSEURL: os.Getenv("UPSTREAM_SSE_URL"),
 		UpstreamHTTPClient: &http.Client{
 			Timeout: 0,
 		},
+		FastAPIURL: fastAPIURL,
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/ai/try-on", app.handleTryOn)
+	mux.HandleFunc("/api/ai/chat", app.handleChatAIEnqueue)
+	mux.HandleFunc("/api/ai/chat/stream", app.handleChatAIStream)
 	mux.HandleFunc("/api/ai/stream", app.handleStreamProgress)
 	mux.HandleFunc("/api/ai/stream-relay", app.handleRelayUpstreamSSE)
 
 	addr := ":8080"
-	log.Printf("Server listening on %s (session_verify=%s)", addr, phpVerifyURL)
+	log.Printf("Server listening on %s (session_verify=%s, fastapi=%s)", addr, phpVerifyURL, fastAPIURL)
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}
