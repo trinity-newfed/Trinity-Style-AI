@@ -12,4 +12,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
+RUN a2enmod proxy proxy_http headers
+
+COPY ./apache-proxy.conf /etc/apache2/conf-available/go-proxy.conf
+RUN a2enconf go-proxy
+
 WORKDIR /var/www/html
