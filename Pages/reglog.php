@@ -12,17 +12,47 @@ $selected_bg = $bg_images[array_rand($bg_images)];
 $show_otp_form = false;
 $display_email = "";
 $expire = 0;
+$max_otp = 0;
 $reg_expire = 0;
+$reg_max_otp = 0;
 
-function getOtpExpire($conn, $email) {
-  if (!$email || !$conn) return 0;
-  $stmt = $conn->prepare("SELECT expire_at FROM user_otp WHERE email = ? LIMIT 1");
+function parseTimestamp($val) {
+  if ($val === null || $val === '') return 0;
+  if (is_numeric($val)) return (int) $val;
+  $ts = strtotime((string) $val);
+  return $ts !== false ? (int) $ts : 0;
+}
+
+function resolveCountdownTarget($row, $fallbackExpire = 0) {
+  $now = time();
+  $maxOtp = isset($row['max_otp']) ? (int) $row['max_otp'] : 0;
+  $expireAt = isset($row['expire_at']) ? (int) $row['expire_at'] : (int) $fallbackExpire;
+  $nextReset = isset($row['next_reset_otp']) ? parseTimestamp($row['next_reset_otp']) : 0;
+
+  if ($nextReset > $now) {
+    return $nextReset;
+  }
+  if ($maxOtp >= 3) {
+    return $nextReset > 0 ? $nextReset : ($now + 600);
+  }
+  return $expireAt;
+}
+
+function getOtpMeta($conn, $email) {
+  $meta = ['target_at' => 0, 'expire_at' => 0, 'max_otp' => 0, 'next_reset_otp' => 0];
+  if (!$email || !$conn) return $meta;
+  $stmt = $conn->prepare("SELECT expire_at, max_otp, next_reset_otp FROM user_otp WHERE email = ? LIMIT 1");
   $stmt->bind_param("s", $email);
   $stmt->execute();
   $res = $stmt->get_result();
-  $row = $res ? $res->fetch_assoc() : null;
+  if ($row = $res ? $res->fetch_assoc() : null) {
+    $meta['expire_at'] = isset($row['expire_at']) ? (int) $row['expire_at'] : 0;
+    $meta['max_otp'] = isset($row['max_otp']) ? (int) $row['max_otp'] : 0;
+    $meta['next_reset_otp'] = isset($row['next_reset_otp']) ? parseTimestamp($row['next_reset_otp']) : 0;
+    $meta['target_at'] = resolveCountdownTarget($row, $meta['expire_at']);
+  }
   $stmt->close();
-  return isset($row['expire_at']) ? (int) $row['expire_at'] : 0;
+  return $meta;
 }
 
 if (isset($_SESSION['register_data'])) {
@@ -30,16 +60,26 @@ if (isset($_SESSION['register_data'])) {
   $display_email = is_array($_SESSION['register_data'])
     ? ($_SESSION['register_data']['email'] ?? '')
     : (string) $_SESSION['register_data'];
-  $expire = getOtpExpire($conn, $display_email);
+  $otpMeta = getOtpMeta($conn, $display_email);
+  $expire = $otpMeta['target_at'];
+  $max_otp = $otpMeta['max_otp'];
 } elseif (isset($_SESSION['otp']) || isset($_SESSION['admin_otp'])) {
   $show_otp_form = true;
   $display_email = $_SESSION['otp_email'] ?? $_SESSION['admin_username'] ?? "Your Registered Email";
-  $expire = (int) ($_SESSION['otp_expire'] ?? $_SESSION['admin_otp_expire'] ?? 0);
+  $sessionExpire = (int) ($_SESSION['otp_expire'] ?? $_SESSION['admin_otp_expire'] ?? 0);
+  $expire = $sessionExpire;
+  if (!empty($_SESSION['otp_email'])) {
+    $otpMeta = getOtpMeta($conn, $_SESSION['otp_email']);
+    $max_otp = $otpMeta['max_otp'];
+    $expire = resolveCountdownTarget($otpMeta, $sessionExpire);
+  }
 }
 
 $reg_email_check = $_GET['email'] ?? (is_array($_SESSION['pending_register_email'] ?? null) ? '' : ($_SESSION['pending_register_email'] ?? ''));
 if ($reg_email_check) {
-  $reg_expire = getOtpExpire($conn, $reg_email_check);
+  $regMeta = getOtpMeta($conn, $reg_email_check);
+  $reg_expire = $regMeta['target_at'];
+  $reg_max_otp = $regMeta['max_otp'];
 } elseif (!empty($_SESSION['register_otp_expire'])) {
   $reg_expire = (int) $_SESSION['register_otp_expire'];
 }
@@ -129,7 +169,7 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
             <button type="submit" class="submit w-full py-4 bg-zinc-900 text-white text-[10px] uppercase tracking-[0.3em] hover:bg-zinc-800 transition shadow-lg">Verify Secure Key</button>
             <div class="text-center pt-4">
               <span id="countdown" class="text-[10px] text-zinc-400 tracking-widest"></span>
-              <button type="button" id="resent" onclick="window.location.href='../Database/resetOTP.php'" class="hidden text-[10px] underline underline-offset-4 tracking-widest uppercase hover:text-black transition">Request New Code</button>
+              <button type="button" id="resent" data-email="<?= htmlspecialchars($otp_hidden_email) ?>" data-max-otp="<?= (int) $max_otp ?>" class="resend-otp-btn hidden text-[10px] underline underline-offset-4 tracking-widest uppercase hover:text-black transition">Request New Code</button>
             </div>
             <div class="text-center">
               <a href="../Database/outAdmin.php" class="text-[10px] text-zinc-400 hover:text-black transition tracking-widest underline underline-offset-4 uppercase">Cancel Verification</a>
@@ -172,7 +212,7 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
             </div>
             <div class="grid grid-cols-1 gap-4">
               <div class="relative border-b border-zinc-100 py-1">
-                <input type="text" name="registerEmail" required placeholder=" " class="peer w-full bg-transparent py-2 text-xs outline-none" />
+                <input type="text" name="registerEmail" id="registerEmailInput" required placeholder=" " class="peer w-full bg-transparent py-2 text-xs outline-none" />
                 <label class="absolute left-0 top-2 text-[9px] uppercase tracking-widest text-zinc-400 transition-all pointer-events-none origin-left">Email <span class="text-[red]">*</span></label>
               </div>
               <div class="relative border-b border-zinc-100 py-1">
@@ -192,7 +232,7 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
 
             <div id="regCountdownBox" class="text-center pt-1 <?= $reg_expire > 0 ? '' : 'hidden' ?>">
               <span id="regCountdown" class="text-[10px] text-zinc-500 tracking-widest uppercase"></span>
-              <button type="button" id="regResendBtn" onclick="window.location.href='../Database/resetOTP.php'" class="hidden text-[10px] underline underline-offset-4 tracking-widest uppercase hover:text-black transition">Request New Code</button>
+              <button type="button" id="regResendBtn" data-max-otp="<?= (int) $reg_max_otp ?>" class="resend-otp-btn hidden text-[10px] underline underline-offset-4 tracking-widest uppercase hover:text-black transition">Request New Code</button>
             </div>
 
             <button type="submit" class="submit w-full py-4 bg-zinc-900 text-white text-[10px] uppercase tracking-[0.3em] hover:bg-zinc-800 transition">Create Archive</button>
@@ -202,7 +242,7 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
           </form>
         <?php endif; ?>
 
-        <div class="toast text-center absolute bottom-[7%] sm:bottom-[10%] rounded left-[50%] -translate-x-1/2 translate-y-[60px] opacity-0 invisible transition-all duration-300 w-[80%] h-fit p-4 text-white text-xs tracking-wider"></div>
+        <div class="toast text-center absolute bottom-[7%] sm:bottom-[10%] rounded left-[50%] -translate-x-1/2 translate-y-[60px] opacity-0 invisible transition-all duration-300 w-[80%] h-fit p-4 text-black text-xs tracking-wider"></div>
       </div>
     </div>
   </main>
@@ -275,6 +315,12 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
       }
     }
 
+    function getTierDurationSeconds(maxOtp) {
+      const n = Number(maxOtp) || 1;
+      if (n >= 3) return 10 * 60;
+      return n <= 1 ? 3 * 60 : 5 * 60;
+    }
+
     function startCountdown(targetUnix, textEl, resendEl, boxEl) {
       if (!targetUnix || !textEl) return;
       boxEl?.classList.remove("hidden");
@@ -298,11 +344,9 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
       textEl._timer = setInterval(tick, 1000);
     }
 
-    startCountdown(
-      <?= json_encode($expire) ?>,
-      document.getElementById("countdown"),
-      document.getElementById("resent")
-    );
+    const otpCountdownEl = document.getElementById("countdown");
+    const otpResendBtn = document.getElementById("resent");
+    startCountdown(<?= json_encode($expire) ?>, otpCountdownEl, otpResendBtn);
 
     let regExpireTime = <?= json_encode($reg_expire) ?>;
     const regCountdownEl = document.getElementById("regCountdown");
@@ -311,6 +355,63 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
     if (regExpireTime > 0) {
       startCountdown(regExpireTime, regCountdownEl, regResendBtn, regCountdownBox);
     }
+
+    document.querySelectorAll(".resend-otp-btn").forEach(btn => {
+      btn.addEventListener("click", async function (e) {
+        e.preventDefault();
+        if (this.disabled) return;
+        this.disabled = true;
+
+        const isRegResend = this.id === "regResendBtn";
+        const targetTextEl = isRegResend ? regCountdownEl : otpCountdownEl;
+        const targetBoxEl = isRegResend ? regCountdownBox : null;
+        const regEmailVal = document.getElementById("registerEmailInput")?.value.trim() || "";
+        const emailVal = this.dataset.email || regEmailVal;
+
+        const body = new URLSearchParams();
+        if (emailVal) body.append("email", emailVal);
+
+        try {
+          const res = await fetch("../Database/resetOTP.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString()
+          });
+
+          const rawText = await res.text();
+          let data = null;
+          try {
+            data = JSON.parse(rawText);
+          } catch (_) {
+            data = null;
+          }
+
+          const currentMax = Number(data?.max_otp ?? this.dataset.maxOtp ?? 1);
+          const nextMax = data?.max_otp !== undefined ? Number(data.max_otp) : currentMax + 1;
+          this.dataset.maxOtp = String(nextMax);
+
+          const tierSeconds = getTierDurationSeconds(nextMax);
+          const nextExpire = Number(data?.next_reset_otp || data?.expire_at || (Math.floor(Date.now() / 1000) + tierSeconds));
+
+          if (isRegResend) {
+            regExpireTime = nextExpire;
+          }
+
+          startCountdown(nextExpire, targetTextEl, this, targetBoxEl);
+
+          if (data) {
+            toastNoti(data);
+          } else if (rawText.trim()) {
+            toastNoti({ message: rawText.trim() });
+          }
+        } catch (err) {
+          console.error("Resend OTP error:", err);
+          toastNoti({ message: "Failed to request new OTP." });
+        } finally {
+          this.disabled = false;
+        }
+      });
+    });
 
     if (new URLSearchParams(window.location.search).get("otp") && loginForm && regForm) {
       loginForm.classList.add("hidden");
@@ -332,7 +433,11 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
     function toastNoti(data) {
       if (!toast || !data) return;
       clearTimeout(notiTimer);
-      if (data.color) toast.style.background = data.color;
+
+      const isSuccess = data.status === true || data.status === "success" || data.status === "OTP_success";
+      const bgColor = data.color || (data.status === undefined ? "" : (isSuccess ? "#daffcc" : "#FFCCCC"));
+      if (bgColor) toast.style.background = bgColor;
+
       toast.textContent = data.message || "";
       toast.classList.remove("invisible", "opacity-0", "translate-y-[60px]");
       toast.classList.add("opacity-100", "translate-y-[30px]");
@@ -359,6 +464,9 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
             const nextExpire = data.expire_at
               ? Number(data.expire_at)
               : Math.floor(Date.now() / 1000) + 120;
+            if (data.max_otp !== undefined && regResendBtn) {
+              regResendBtn.dataset.maxOtp = String(data.max_otp);
+            }
             startCountdown(nextExpire, regCountdownEl, regResendBtn, regCountdownBox);
           }
 
@@ -373,7 +481,7 @@ $otp_hidden_email = $_SESSION['otp_email'] ?? ($show_otp_form ? $display_email :
           }
         } catch (error) {
           console.error("Error:", error);
-          toastNoti({ message: error.message, color: "#18181b" });
+          toastNoti({ status: false, message: error.message });
         }
       });
     });
