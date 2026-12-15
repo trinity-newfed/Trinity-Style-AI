@@ -201,7 +201,7 @@
                     </div>
 
                     <button onclick="window.location.href='logout.php'"
-                        class="justify-self-start w-fit p-2 border border-solid rounded-[5px] cursor-pointer border-b">Log
+                        class="justify-self-start w-fit p-2 border border-solid rounded-[5px] cursor-pointer border-b hover:shadow">Log
                         out</button>
 
                     <div class="border-b border-black-300 h-[1px] left-[0] right-[0] px-2 sm:px-5 bottom-[0]"></div>
