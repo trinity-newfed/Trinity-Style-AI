@@ -120,6 +120,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS userdata(
     user_limit_tryon ENUM('10','30','50','100') DEFAULT '10',
     user_limit_tryon_daily INT DEFAULT 10,
     user_limit_password INT DEFAULT 0,
+    next_limit_reset TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
@@ -149,6 +150,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS user_otp(
     otp VARCHAR(255),
     expire_at INT,
     max_otp INT DEFAULT 0,
+    next_reset_otp TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_email (email)
     )");
