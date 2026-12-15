@@ -142,6 +142,34 @@
             });
         });
 
+        // Try-On Button
+        const tryonBtn = document.querySelector(".modal-try");
+        tryonBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+
+          const idValue = document.getElementById("mainId").dataset.id.toLowerCase();
+          const colorValue = document.getElementById("mainColor").dataset.color.toLowerCase();
+
+          const form = document.createElement('form');
+          form.method = 'POST';
+          form.action = 'tryon.php';
+
+          const id = document.createElement('input');
+          id.type = 'hidden';
+          id.name = 'productID';
+          id.value = idValue;
+          form.appendChild(id);
+
+          const color = document.createElement('input');
+          color.type = 'hidden';
+          color.name = 'productColor';
+          color.value = colorValue;
+          form.appendChild(color);
+
+          document.body.appendChild(form);
+          form.submit();
+        });
+
         //Button Next - Previous
         let currentIndex = 0;
         let steps = 5;
@@ -178,3 +206,5 @@
 
         document.querySelector(".next").addEventListener('click', ()=>scrollProduct(1));
         document.querySelector(".previous").addEventListener('click', ()=>scrollProduct(-1));
+
+        
