@@ -1,5 +1,4 @@
 <?php
-// 1. Lọc trước các biến thể thỏa mãn tất cả các điều kiện
 $filtered_variants = array_filter($product_variant, function ($variant) use ($product) {
     return $variant['product_color'] != $product['product_color']
         && $variant['product_type'] == $product['product_type']
@@ -9,7 +8,7 @@ $filtered_variants = array_filter($product_variant, function ($variant) use ($pr
 
 <?php if (!empty($filtered_variants)): ?>
     <?php foreach ($filtered_variants as $variant): ?>
-        <div
+        <div onclick="window.location.href='detail.php?id=<?=$variant['product_id']?>&color=<?=$variant['product_color']?>'"
             class="items classic products-child group cursor-pointer w-[calc((100%-80px)/5)] shrink-0 min-w-[160px] product transition-all duration-500">
             <div class="items-left bg-[#F3F3F3]">
                 <img class="img i1 w-full h-full object-cover" src="../<?= $variant['variant_img'] ?>" alt="">
@@ -25,7 +24,7 @@ $filtered_variants = array_filter($product_variant, function ($variant) use ($pr
     <?php endforeach; ?>
 <?php else: ?>
     <?php foreach ($product_variant as $variant): ?>
-        <div
+        <div onclick="window.location.href='detail.php?id=<?=$variant['product_id']?>&color=<?=$variant['product_color']?>'"
             class="items classic products-child group cursor-pointer w-[calc((100%-80px)/5)] shrink-0 min-w-[160px] product transition-all duration-500">
             <div class="items-left bg-[#F3F3F3]">
                 <img class="img i1 w-full h-full object-cover" src="../<?= $variant['variant_img'] ?>" alt="">

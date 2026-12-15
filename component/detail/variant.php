@@ -2,7 +2,8 @@
             <?php 
               if($variant['product_id'] != $product['id']) continue;
             ?>
-              <div class="items products-child group cursor-pointer w-[calc((100%-80px)/5)] shrink-0 min-w-[160px] product transition-all duration-500">
+              <div onclick="window.location.href='detail.php?id=<?=$variant['product_id']?>&color=<?=$variant['product_color']?>'"
+                    class="items products-child group cursor-pointer w-[calc((100%-80px)/5)] shrink-0 min-w-[160px] product transition-all duration-500">
                 <div class="items-left bg-[#F3F3F3]">
                     <img class="img i1" src="../<?=$variant['variant_img']?>" alt="">
                     <img class="img i2" src="../<?=$variant['variant_img1']?>" alt="">
