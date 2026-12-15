@@ -37,7 +37,7 @@ if ($check) {
     $maxOtp = (int) ($check['max_otp'] ?? 0);
 
     if ($lastSent === false || $lastSent === 0) {
-        echo "Sai";
+        echo "Error";
     }
 
     if ($now > ($lastSent + 300)) {
@@ -45,7 +45,7 @@ if ($check) {
     }
 
     if (($lastSent + $cooldownTime) > $now) {
-        echo "Chưa hết cooldown. Hết hạn lúc: " . date('Y-m-d H:i:s', $lastSent + $cooldownTime) . " | Giờ hiện tại: " . date('Y-m-d H:i:s', $now);
+        echo "Not available yet: " . date('Y-m-d H:i:s', $lastSent + $cooldownTime) . " | Current:" . date('Y-m-d H:i:s', $now);
         exit;
     }
 
@@ -97,7 +97,7 @@ try {
         'email' => $email,
         'timestamp' => $timestamp,
         'token' => $tempToken,
-        'content' => 'Reset OTP'
+        'content' => 'Your New OTP'
     ];
 
     $redisHost = $_ENV['REDIS_MAIL_HOST'] ?? 'trinity_redis_mail';
