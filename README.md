@@ -23,30 +23,46 @@ https://github.com/user-attachments/assets/d64bc8fe-f0a3-47bc-a141-90d394a36aa2
 
 ### 🛠 Tech Stack
 
-* **Frontend:** HTML5, CSS3, JavaScript (Tailwind CSS)
-* **Backend:** PHP, Python (FastAPI / Flask), MySQL, **Redis**
+* **Frontend:** HTML5, CSS3 (Tailwind CSS), JavaScript
+* **Backend:** PHP, Python (FastAPI), MySQL, Redis, Golang Proxy
 * **AI / ML / LLM:** 
-  * **Virtual Try-On:** Stable Diffusion 1.5 Pipeline (SegFormer, ControlNet, IP-Adapter)
+  * **Virtual Try-On:** Stable Diffusion 1.5 Pipeline (SegFormer, ControlNet, IP-Adapter), Fashn-VTON
   * **Chatbot Support:** Qwen2.5 (14B)
+  * **Router:** Qwen2.5 (3B)
 * **Hardware Acceleration:** NVIDIA CUDA, AMD ROCm, CPU (Tested)
-* **Supported OS:** Ubuntu Linux, macOS, Windows (Cross-Platform)
+* **Supported OS:** Ubuntu Linux, Windows (Cross-Platform)
 
 ---
 
 ### 💻 Hardware Requirements
 
-Because the platform runs a **14B LLM** alongside a **Stable Diffusion 1.5 pipeline**, the following hardware specifications are recommended:
+Because the platform runs a **14B LLM** alongside a **Stable Diffusion 1.5 pipeline/Fashn-VTON**, the following hardware specifications are recommended:
 
 | Resource | Minimum Requirement | Recommended Specification |
 | :--- | :--- | :--- |
-| **GPU VRAM** | 8 GB VRAM | **> 12 GB VRAM** (NVIDIA CUDA or AMD ROCm) |
+| **GPU VRAM** | 8 GB VRAM | **> 16 GB VRAM** (NVIDIA CUDA or AMD ROCm) |
 | **System RAM**| 16 GB RAM | **> 32 GB RAM** |
 | **Storage** | 30 GB free space (SSD) | 50 GB+ High-Speed NVMe SSD |
 | **CPU** | 4-Core CPU | 8-Core CPU (x86_64) |
+> * ****Automatic fallback to CPU/iGPU for 8GB VRAM GPU****
 
 > ! **Hardware Acceleration Note:** 
 > * **NVIDIA CUDA & AMD ROCm:** Fully supported and tested for low-latency AI generation.
 > * **CPU Mode:** Fully tested and functional, but **NOT recommended** for production due to long inference times for both LLM and VITON pipelines.
+
+## Viton Performance Benchmark
+
+| Model | Resolution | Speed | VRAM |
+| :--- | :---: | :---: | :---: |
+| **Stable Diffusion (SD 1.5)** | `512x768` | `13–20s / img` *(30 steps)* | `7.96 GB` |
+| **Fashn-VTON** | `576x864` | `60–70s / img` *(22 steps)* | `8.01 GB` |
+
+### Why Choose Each Model & When to Use
+
+* **Stable Diffusion (SD 1.5):** Choose when you need **faster iteration** and **fine-grained parameter customization** (such as steps, guidance, samplers, or custom workflows).
+* **Fashn-VTON:** Choose when you prioritize **higher visual detail and output quality** for virtual try-on tasks, even at slower generation speeds.
+
+See [readme-generative.md](readme-generative.md) for generative details.
 
 ---
 
@@ -54,7 +70,10 @@ Because the platform runs a **14B LLM** alongside a **Stable Diffusion 1.5 pipel
 
 ##### Ubuntu Linux (26.04) / Debian-based Systems
 
-Quick linux command: chmod +x ./operate.sh
+Quick linux command: 
+```bash 
+chmod +x ./operate.sh
+```
 
 https://github.com/user-attachments/assets/c95b6dfc-53ad-4610-9914-c85b9cefafb9
 
