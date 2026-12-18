@@ -1,5 +1,5 @@
 #!/bin/bash
-# How to setup: open terminal and type "chmod +x manage.sh" then run "./manage.sh"
+# How to setup: open terminal and type "chmod +x operate.sh" then run "./operate.sh"
 set -e
 
 NC='\033[0m'
@@ -15,6 +15,7 @@ BYELLOW='\033[1;33m'
 BBLUE='\033[1;34m'
 
 IS_AMD=false
+VTON_PIPELINE="sd1.5"
 
 # Docker check
 check_and_install_docker() {
@@ -67,6 +68,71 @@ ensure_ollama_model() {
     fi
 }
 
+# Open readme-generative.txt
+show_pipeline_help() {
+    local help_file="./readme-generative.md"
+    echo -e "${BLUE}==============================================${NC}"
+    echo -e "${BBLUE}         HELP - README GENERATIVE             ${NC}"
+    echo -e "${BLUE}==============================================${NC}"
+
+    if [ ! -f "$help_file" ]; then
+        echo -e "${RED}--> Help file '$help_file' not found.${NC}"
+        read -p "Press Enter to return to pipeline menu..." _
+        return 0
+    fi
+
+    if command -v less >/dev/null 2>&1; then
+        less "$help_file"
+    else
+        cat "$help_file"
+        read -p "Press Enter to return to pipeline menu..." _
+    fi
+}
+
+# Helper to select VTON pipeline (sd1.5 or fashn-vton) + Help
+select_pipeline() {
+    while true; do
+        echo -e "${BLUE}==============================================${NC}"
+        echo -e "${BBLUE}         CHOOSE YOUR VTON PIPELINE            ${NC}"
+        echo -e "${BLUE}==============================================${NC}"
+        echo -e "${YELLOW}1)${NC} SD 1.5 Pipeline (Default)"
+        echo -e "${YELLOW}2)${NC} FASHN VTON Pipeline (fashn-vton)"
+        echo -e "${CYAN}3)${NC} Help ${GRAY}(Open readme-generative.txt)${NC}"
+        echo -e "${RED}0)${NC} Return to Main Menu"
+        echo -e "${BLUE}==============================================${NC}"
+        read -p "Choose VTON pipeline [0-3] (Default: 1): " pipe_choice
+
+        pipe_choice=${pipe_choice:-1}
+
+        case $pipe_choice in
+            0|[Oo]|[Ee][Xx][Ii][Tt])
+                return 1
+                ;;
+            1)
+                VTON_PIPELINE="sd1.5"
+                export VTON_PIPELINE
+                echo -e "${PURPLE}--> Selected Pipeline: SD 1.5 (sd1.5)${NC}"
+                return 0
+                ;;
+            2)
+                VTON_PIPELINE="fashn-vton"
+                export VTON_PIPELINE
+                echo -e "${PURPLE}--> Selected Pipeline: FASHN VTON (fashn-vton)${NC}"
+                return 0
+                ;;
+            3|[Hh]|[Ee][Ll][Pp])
+                show_pipeline_help
+                ;;
+            *)
+                echo -e "${RED}--> Invalid option, falling back to SD 1.5...${NC}"
+                VTON_PIPELINE="sd1.5"
+                export VTON_PIPELINE
+                return 0
+                ;;
+        esac
+    done
+}
+
 # Helper to select hardware profile
 select_hardware() {
     echo -e "${BLUE}==============================================${NC}"
@@ -103,6 +169,11 @@ select_hardware() {
             COMPOSE_FILES="$COMPOSE_FILES -f docker-compose.cpu.yml"
             ;;
     esac
+
+    if ! select_pipeline; then
+        return 1
+    fi
+
     return 0
 }
 
@@ -181,12 +252,22 @@ EOF
     echo -e "${GREEN}--> Granted privileges successfully!${NC}"
 
     if [ "$IS_AMD" = true ]; then
-        echo -e "${PURPLE}--> Initializing AMD Native Host Environment (amd.sh)...${NC}"
-        if [ -f "./amd.sh" ]; then
-            chmod +x ./amd.sh
-            ./amd.sh
+        if [ "$VTON_PIPELINE" = "fashn-vton" ]; then
+            echo -e "${PURPLE}--> Initializing AMD Native Host Environment (amd-fashn.sh)...${NC}"
+            if [ -f "./amd-fashn.sh" ]; then
+                chmod +x ./amd-fashn.sh
+                ./amd-fashn.sh
+            else
+                echo -e "${RED}--> Error: ./amd-fashn.sh script not found!${NC}"
+            fi
         else
-            echo -e "${RED}--> Error: ./amd.sh script not found!${NC}"
+            echo -e "${PURPLE}--> Initializing AMD Native Host Environment (amd.sh)...${NC}"
+            if [ -f "./amd.sh" ]; then
+                chmod +x ./amd.sh
+                ./amd.sh
+            else
+                echo -e "${RED}--> Error: ./amd.sh script not found!${NC}"
+            fi
         fi
     fi
 
@@ -388,7 +469,12 @@ run_down() {
 
             if pgrep -f "generative.py" > /dev/null; then
                 echo -e "${PURPLE}--> Stopping AMD Native Host Service (generative.py)...${NC}"
-                pkill -f "generative.py"
+                pkill -f "generative.py" || true
+            fi
+
+            if pgrep -f "generative-fashn.py" > /dev/null; then
+                echo -e "${PURPLE}--> Stopping AMD Native Host Service (generative-fashn.py)...${NC}"
+                pkill -f "generative-fashn.py" || true
             fi
             ;;
         *)
